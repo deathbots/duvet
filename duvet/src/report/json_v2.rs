@@ -714,12 +714,8 @@ mod tests {
     use super::*;
     use bolero::check;
 
-    /// **Feature: json-v2-format, Property 1: Serialization Round Trip**
-    ///
     /// For any valid ReportV2 instance, serializing to JSON and deserializing
     /// back produces an equivalent ReportV2.
-    ///
-    /// **Validates: Requirements 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 7.2**
     #[test]
     fn serialization_round_trip() {
         check!().with_type::<ReportV2>().for_each(|report| {
@@ -730,12 +726,8 @@ mod tests {
         });
     }
 
-    /// **Feature: json-v2-format, Property 5: Line Segmentation Completeness**
-    ///
     /// For any line and set of references, the concatenation of all segment texts
     /// equals the original line text.
-    ///
-    /// **Validates: Requirements 3.4**
     #[test]
     fn line_segmentation_completeness() {
         // Test input: line text and a list of reference ranges
@@ -803,12 +795,8 @@ mod tests {
         });
     }
 
-    /// **Feature: json-v2-format, Property 6: Line Segmentation Coverage Accuracy**
-    ///
     /// For any line segment, the annotation_ids field contains exactly the stable IDs
     /// of annotations whose coverage range includes that segment's byte range.
-    ///
-    /// **Validates: Requirements 3.5**
     #[test]
     fn line_segmentation_coverage_accuracy() {
         #[derive(Debug, Clone, bolero::TypeGenerator)]
@@ -898,8 +886,6 @@ mod tests {
     // ========================================================================
 
     /// Test that invalid JSON input returns a descriptive parse error.
-    ///
-    /// **Validates: Requirements 9.1**
     #[test]
     fn read_invalid_json_returns_error() {
         let invalid_json = "{ this is not valid json }";
@@ -915,8 +901,6 @@ mod tests {
     }
 
     /// Test that wrong version field returns an error.
-    ///
-    /// **Validates: Requirements 9.3**
     #[test]
     fn read_wrong_version_returns_error() {
         let wrong_version_json = r#"{
