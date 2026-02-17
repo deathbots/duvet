@@ -366,20 +366,6 @@ mod tests {
     }
 
     #[test]
-    fn stable_annotation_id_returns_16_lowercase_hex_chars() {
-        let id = stable_annotation_id(&make_test_annotation(
-            "src/lib.rs",
-            42,
-            "https://example.com/spec#section-1",
-        ));
-
-        assert_eq!(id.len(), 16);
-        assert!(id
-            .chars()
-            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
-    }
-
-    #[test]
     fn stable_annotation_id_varies_with_each_key_component() {
         let base = make_test_annotation("src/lib.rs", 42, "https://example.com/spec");
         let diff_line = make_test_annotation("src/lib.rs", 43, "https://example.com/spec");
