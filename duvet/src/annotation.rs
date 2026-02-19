@@ -91,6 +91,7 @@ pub async fn reference_map(set: AnnotationSet) -> Result<AnnotationReferenceMap>
         .collect();
     Ok(Arc::new(map))
 }
+
 /// FNV-1a 64-bit hash function.
 ///
 /// Deterministic, no dependencies, sufficient for expected annotation counts.

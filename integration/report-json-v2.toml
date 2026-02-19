@@ -1,5 +1,5 @@
 # Integration test for JSON v2 format
-# Tests Requirements 8.1, 8.2: --json-v2 flag generates v2 JSON report
+# Verifies that --json-v2 flag generates a valid v2 JSON report
 
 source = { local = true }
 cmd = ["duvet report"]

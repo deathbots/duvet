@@ -15,7 +15,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
-/// Helper function for skip_serializing_if on zero values
+/// Returns true if the value is zero. Used with `skip_serializing_if`.
+#[inline]
 fn is_zero(v: &usize) -> bool {
     *v == 0
 }
@@ -428,8 +429,8 @@ pub fn segment_line(
         });
     }
 
-    // If we ended up with a single segment covering the whole line with no annotations,
-    // we could return Plain, but the design says to return Segmented if there were refs
+    // Refs were non-empty, so always return Segmented even if no ref fully covers the line.
+    // Segments with no covering annotations get status_id 0 (the default empty status).
     LineV2::Segmented(segments)
 }
 
