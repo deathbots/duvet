@@ -292,6 +292,7 @@ impl FromStr for AnnotationType {
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, PartialOrd, Eq, Ord, Hash, Serialize, Deserialize,
 )]
+#[serde(rename_all = "UPPERCASE")]
 #[cfg_attr(test, derive(bolero::TypeGenerator))]
 pub enum AnnotationLevel {
     #[default]
