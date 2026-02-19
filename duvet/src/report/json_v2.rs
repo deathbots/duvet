@@ -5,6 +5,79 @@
 //!
 //! This module provides a roundtrip-friendly JSON format that can be serialized
 //! and deserialized, enabling multi-package report merging and tooling integration.
+//!
+//! # Schema
+//!
+//! ```json
+//! {
+//!   "version": "2.0",
+//!   "blob_link": "<optional string>",
+//!   "issue_link": "<optional string>",
+//!   "specifications": {
+//!     "<spec_path>": {
+//!       "title": "<optional string>",
+//!       "format": "<string>",
+//!       "sections": [
+//!         {
+//!           "id": "<string>",
+//!           "title": "<string>",
+//!           "lines": [
+//!             { "type": "plain", "content": "<string>" },
+//!             { "type": "segmented", "content": [
+//!               {
+//!                 "annotation_ids": ["<stable_id>", ...],
+//!                 "status_id": "<index into refs>",
+//!                 "text": "<string>"
+//!               }
+//!             ]}
+//!           ],
+//!           "requirements": ["<stable_id>", ...]
+//!         }
+//!       ]
+//!     }
+//!   },
+//!   "annotations": [
+//!     {
+//!       "id": "<16-char hex stable ID>",
+//!       "source": "<file path>",
+//!       "blob_link": "<optional string>",
+//!       "target_path": "<resolved spec path or URL>",
+//!       "target_section": "<optional string>",
+//!       "quote": "<string>",
+//!       "type": "SPEC | TEST | CITATION | EXCEPTION | TODO | IMPLICATION",
+//!       "level": "AUTO | MAY | SHOULD | MUST",
+//!       "line": "<optional usize>",
+//!       "comment": "<optional string>",
+//!       "feature": "<optional string>",
+//!       "tracking_issue": "<optional string>",
+//!       "tags": ["<string>", ...]
+//!     }
+//!   ],
+//!   "coverage": {
+//!     "<stable_id>": {
+//!       "spec": "<usize, omitted if 0>",
+//!       "incomplete": "<usize, omitted if 0>",
+//!       "citation": "<usize, omitted if 0>",
+//!       "implication": "<usize, omitted if 0>",
+//!       "test": "<usize, omitted if 0>",
+//!       "exception": "<usize, omitted if 0>",
+//!       "todo": "<usize, omitted if 0>",
+//!       "related": ["<stable_id>", ...]
+//!     }
+//!   },
+//!   "refs": [
+//!     {
+//!       "spec": "<bool, omitted if false>",
+//!       "citation": "<bool, omitted if false>",
+//!       "implication": "<bool, omitted if false>",
+//!       "test": "<bool, omitted if false>",
+//!       "exception": "<bool, omitted if false>",
+//!       "todo": "<bool, omitted if false>",
+//!       "level": "AUTO | MAY | SHOULD | MUST  (omitted if AUTO)"
+//!     }
+//!   ]
+//! }
+//! ```
 
 use crate::{
     annotation::{stable_annotation_id, AnnotationLevel},
