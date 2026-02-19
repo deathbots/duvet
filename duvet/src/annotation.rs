@@ -109,8 +109,11 @@ fn fnv1a_64(data: &[u8]) -> u64 {
 
 /// Generates a stable, deterministic ID for an annotation based on its content.
 ///
-/// The ID is derived from a composite key of (source_path, anno_line, target_path)
+/// The ID is derived from a composite key of (source_path, anno_line, resolved_target_path)
 /// using FNV-1a 64-bit hashing, formatted as a 16-character hex string.
+///
+/// The target path is resolved (canonicalized for local files) so that annotations
+/// referencing the same spec from different relative paths produce the same ID.
 ///
 /// # Arguments
 /// * `annotation` - The annotation to generate an ID for
@@ -125,7 +128,7 @@ pub fn stable_annotation_id(annotation: &Annotation) -> String {
         "{}\0{}\0{}",
         annotation.source.to_string_lossy(),
         annotation.anno_line,
-        annotation.target_path(),
+        annotation.resolve_target_path(),
     );
     format!("{:016x}", fnv1a_64(&buf))
 }
