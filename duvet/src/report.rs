@@ -16,11 +16,11 @@ use std::{collections::BTreeMap, sync::Arc};
 mod ci;
 mod html;
 mod json;
-pub mod json_v2;
+pub(crate) mod json_v2;
 mod lcov;
 mod snapshot;
 mod stats;
-pub mod status;
+pub(crate) mod status;
 
 use stats::Statistics;
 
@@ -246,11 +246,11 @@ pub struct ReportResult<'a> {
 
 #[derive(Debug)]
 pub struct TargetReport {
-    pub references: Vec<Reference>,
-    pub specification: Arc<Specification>,
-    pub require_citations: bool,
-    pub require_tests: bool,
-    pub statuses: status::StatusMap,
+    pub(crate) references: Vec<Reference>,
+    pub(crate) specification: Arc<Specification>,
+    pub(crate) require_citations: bool,
+    pub(crate) require_tests: bool,
+    pub(crate) statuses: status::StatusMap,
 }
 
 impl TargetReport {
