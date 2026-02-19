@@ -95,6 +95,11 @@ pub async fn reference_map(set: AnnotationSet) -> Result<AnnotationReferenceMap>
 ///
 /// Deterministic, no dependencies, sufficient for expected annotation counts.
 /// Uses the standard FNV-1a constants for 64-bit hashing.
+///
+/// Note: 64-bit hashes have a birthday-bound collision probability of ~1 in 2^32
+/// (~4 billion) at around 77k entries. This is acceptable for any realistic
+/// project, but IDs should not be assumed to be universally unique — a merge
+/// tool should detect and handle collisions.
 fn fnv1a_64(data: &[u8]) -> u64 {
     const FNV_OFFSET_BASIS: u64 = 0xcbf29ce484222325;
     const FNV_PRIME: u64 = 0x100000001b3;
