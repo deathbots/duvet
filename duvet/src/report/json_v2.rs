@@ -610,17 +610,32 @@ impl ReportV2 {
 }
 
 /// Build a SpecificationV2 from a TargetReport.
+///
+/// A TargetReport contains a specification (the parsed document) and a flat list
+/// of references (annotations matched to byte ranges in the spec text). This
+/// function restructures that data into the v2 section-oriented format where each
+/// line of spec text carries its annotation coverage information inline.
 fn build_specification_v2(
     target_report: &TargetReport,
     stable_id_map: &HashMap<usize, String>,
     refs_builder: &mut RefsTableBuilder,
 ) -> SpecificationV2 {
-    // Build a map of line number to references for efficient lookup
+    // Step 1: Index references by line number and collect per-section requirements.
+    //
+    // We need two indexes built from the flat reference list:
+    //   - line_refs: which references overlap each line (for segmentation in step 2)
+    //   - section_requirements: which SPEC annotations define requirements in each
+    //     section (surfaced in the output so consumers know what needs coverage)
     let mut line_refs: HashMap<usize, Vec<&Reference>> = HashMap::new();
     let mut section_requirements: HashMap<String, Vec<String>> = HashMap::new();
 
     for reference in &target_report.references {
-        // Track SPEC annotations as requirements for their sections
+        // SPEC annotations represent the requirement itself. Track them per section
+        // so we can list which requirements belong to each section in the output.
+        //
+        // Section IDs are the URL fragment from annotation targets (the part after
+        // `#`). For IETF RFCs: `section-N.N` or `appendix-A`. For Markdown specs:
+        // the slugified heading text (e.g., `## Feature A` → `feature-a`).
         if reference.annotation.anno == crate::annotation::AnnotationType::Spec {
             if let Some(section_id) = reference.annotation.target_section() {
                 let stable_id = stable_id_map
@@ -634,13 +649,19 @@ fn build_specification_v2(
             }
         }
 
-        // Map references to line numbers
+        // Index every reference by the spec line numbers it spans, so we can
+        // quickly look up which references apply when segmenting each line.
         for line in reference.text.line_range() {
             line_refs.entry(line).or_default().push(reference);
         }
     }
 
-    // Convert sections
+    // Step 2: Walk each section's lines and segment them by annotation coverage.
+    //
+    // For each line of spec text, we find all overlapping references and call
+    // segment_line() to split the text at annotation boundaries. This produces
+    // either a Plain line (no coverage) or a Segmented line where each segment
+    // carries the IDs of annotations covering it and a status_id into the refs table.
     let mut sections_v2: Vec<SectionV2> = Vec::new();
 
     for section in target_report.specification.sorted_sections() {
@@ -652,7 +673,6 @@ fn build_specification_v2(
                     let line_text = slice.to_string();
                     let line_offset = slice.range().start;
 
-                    // Get references for this line
                     let refs_for_line: Vec<SegmentRef> = line_refs
                         .get(&lineno)
                         .map(|refs| {
@@ -678,7 +698,7 @@ fn build_specification_v2(
             }
         }
 
-        // Get requirements for this section
+        // Attach the requirement IDs collected in step 1 to this section.
         let requirements = section_requirements
             .get(&section.id)
             .cloned()
