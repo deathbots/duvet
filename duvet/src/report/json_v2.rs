@@ -484,15 +484,6 @@ impl ReportV2 {
             annotations_v2.push(anno_v2);
         }
 
-        // We also need to map annotation IDs from references (which use AnnotationWithId)
-        // to stable IDs. Build a mapping from the references.
-        for (_, target_report) in report.targets.iter() {
-            for reference in &target_report.references {
-                let stable_id = reference.annotation.stable_id.clone();
-                stable_id_map.insert(reference.annotation.id, stable_id);
-            }
-        }
-
         // Step 3: Convert specifications with segmented lines
         let mut refs_builder = RefsTableBuilder::new();
         let mut specifications_v2: BTreeMap<String, SpecificationV2> = BTreeMap::new();
