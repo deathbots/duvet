@@ -150,7 +150,10 @@ pub fn decode_status(status: u8) -> (bool, bool, bool, bool, bool, bool, Annotat
 /// This is the primary encoding function used during segment building.
 /// It sets the single bit corresponding to `anno_type` and encodes `level`
 /// in bits 6-7.
-pub fn encode_annotation(anno_type: crate::annotation::AnnotationType, level: AnnotationLevel) -> u8 {
+pub fn encode_annotation(
+    anno_type: crate::annotation::AnnotationType,
+    level: AnnotationLevel,
+) -> u8 {
     use crate::annotation::AnnotationType;
 
     let bit = match anno_type {
@@ -483,11 +486,7 @@ pub struct SegmentRef {
 /// # Returns
 /// * `LineV2::Plain` if no references overlap the line
 /// * `LineV2::Segmented` with segments split at annotation boundaries
-pub fn segment_line(
-    line_text: &str,
-    line_offset: usize,
-    refs: &[SegmentRef],
-) -> LineV2 {
+pub fn segment_line(line_text: &str, line_offset: usize, refs: &[SegmentRef]) -> LineV2 {
     // If no references, return plain line
     if refs.is_empty() {
         return LineV2::Plain(line_text.to_string());
@@ -735,8 +734,7 @@ fn build_specification_v2(
                         })
                         .unwrap_or_default();
 
-                    let line_v2 =
-                        segment_line(&line_text, line_offset, &refs_for_line);
+                    let line_v2 = segment_line(&line_text, line_offset, &refs_for_line);
                     lines_v2.push(line_v2);
                 }
             }
@@ -850,22 +848,32 @@ mod tests {
     fn encode_decode_roundtrip() {
         check!()
             .with_type::<(bool, bool, bool, bool, bool, bool, AnnotationLevel)>()
-            .for_each(|(spec, citation, implication, test, exception, todo, level)| {
-                let encoded = encode_status(
-                    *spec,
-                    *citation,
-                    *implication,
-                    *test,
-                    *exception,
-                    *todo,
-                    *level,
-                );
-                let decoded = decode_status(encoded);
-                assert_eq!(
-                    decoded,
-                    (*spec, *citation, *implication, *test, *exception, *todo, *level)
-                );
-            });
+            .for_each(
+                |(spec, citation, implication, test, exception, todo, level)| {
+                    let encoded = encode_status(
+                        *spec,
+                        *citation,
+                        *implication,
+                        *test,
+                        *exception,
+                        *todo,
+                        *level,
+                    );
+                    let decoded = decode_status(encoded);
+                    assert_eq!(
+                        decoded,
+                        (
+                            *spec,
+                            *citation,
+                            *implication,
+                            *test,
+                            *exception,
+                            *todo,
+                            *level
+                        )
+                    );
+                },
+            );
     }
 
     /// For any valid ReportV2 instance, serializing to JSON and deserializing
@@ -1083,7 +1091,15 @@ mod tests {
     #[test]
     fn encode_empty_status() {
         assert_eq!(
-            encode_status(false, false, false, false, false, false, AnnotationLevel::Auto),
+            encode_status(
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                AnnotationLevel::Auto
+            ),
             0
         );
     }
@@ -1091,7 +1107,15 @@ mod tests {
     #[test]
     fn encode_spec_must() {
         assert_eq!(
-            encode_status(true, false, false, false, false, false, AnnotationLevel::Must),
+            encode_status(
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                AnnotationLevel::Must
+            ),
             193
         );
     }
@@ -1113,65 +1137,57 @@ mod tests {
     /// and the level equals the maximum of the two input levels.
     #[test]
     fn merge_correctness() {
-        check!()
-            .with_type::<(u8, u8)>()
-            .for_each(|(a, b)| {
-                let merged = merge_status(*a, *b);
-                // Check flags (bits 0-5)
-                for bit in 0..6 {
-                    let mask = 1u8 << bit;
-                    let expected = (a & mask) | (b & mask);
-                    assert_eq!(merged & mask, expected);
-                }
-                // Check level (bits 6-7)
-                let level_a = (a >> 6) & 0b11;
-                let level_b = (b >> 6) & 0b11;
-                let level_merged = (merged >> 6) & 0b11;
-                assert_eq!(level_merged, level_a.max(level_b));
-            });
+        check!().with_type::<(u8, u8)>().for_each(|(a, b)| {
+            let merged = merge_status(*a, *b);
+            // Check flags (bits 0-5)
+            for bit in 0..6 {
+                let mask = 1u8 << bit;
+                let expected = (a & mask) | (b & mask);
+                assert_eq!(merged & mask, expected);
+            }
+            // Check level (bits 6-7)
+            let level_a = (a >> 6) & 0b11;
+            let level_b = (b >> 6) & 0b11;
+            let level_merged = (merged >> 6) & 0b11;
+            assert_eq!(level_merged, level_a.max(level_b));
+        });
     }
 
     /// For any three status bitmasks a, b, and c, merging (a with b) then
     /// with c equals merging a with (b merged with c).
     #[test]
     fn merge_associativity() {
-        check!()
-            .with_type::<(u8, u8, u8)>()
-            .for_each(|(a, b, c)| {
-                let left = merge_status(merge_status(*a, *b), *c);
-                let right = merge_status(*a, merge_status(*b, *c));
-                assert_eq!(left, right);
-            });
+        check!().with_type::<(u8, u8, u8)>().for_each(|(a, b, c)| {
+            let left = merge_status(merge_status(*a, *b), *c);
+            let right = merge_status(*a, merge_status(*b, *c));
+            assert_eq!(left, right);
+        });
     }
 
     #[test]
     fn merge_commutativity() {
-        check!()
-            .with_type::<(u8, u8)>()
-            .for_each(|(a, b)| {
-                assert_eq!(merge_status(*a, *b), merge_status(*b, *a));
-            });
+        check!().with_type::<(u8, u8)>().for_each(|(a, b)| {
+            assert_eq!(merge_status(*a, *b), merge_status(*b, *a));
+        });
     }
 
     #[test]
     fn format_status_completeness() {
-        check!()
-            .with_type::<u8>()
-            .for_each(|status| {
-                let output = format_status(*status);
-                let flags = [
-                    (0, "spec"),
-                    (1, "citation"),
-                    (2, "implication"),
-                    (3, "test"),
-                    (4, "exception"),
-                    (5, "todo"),
-                ];
-                for (bit, name) in flags {
-                    let is_set = (*status & (1 << bit)) != 0;
-                    assert_eq!(output.contains(name), is_set);
-                }
-            });
+        check!().with_type::<u8>().for_each(|status| {
+            let output = format_status(*status);
+            let flags = [
+                (0, "spec"),
+                (1, "citation"),
+                (2, "implication"),
+                (3, "test"),
+                (4, "exception"),
+                (5, "todo"),
+            ];
+            for (bit, name) in flags {
+                let is_set = (*status & (1 << bit)) != 0;
+                assert_eq!(output.contains(name), is_set);
+            }
+        });
     }
 
     #[test]
