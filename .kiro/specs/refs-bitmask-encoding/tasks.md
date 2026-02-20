@@ -12,7 +12,7 @@ This plan implements bitmask encoding for the json-v2 report format, replacing t
     - Implement `encode_status(spec, citation, implication, test, exception, todo, level) -> u8`
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 4.1, 4.3_
 
-  - [ ]* 1.2 Write property test for encode/decode round-trip
+  - [ ] 1.2 Write property test for encode/decode round-trip
     - **Property 1: Encode/Decode Round-Trip**
     - **Validates: Requirements 1.1, 1.2, 4.3, 4.4**
 
@@ -26,7 +26,7 @@ This plan implements bitmask encoding for the json-v2 report format, replacing t
     - Map annotation type to corresponding bit flag
     - _Requirements: 4.1_
 
-  - [ ]* 1.5 Write unit tests for encoding edge cases
+  - [ ] 1.5 Write unit tests for encoding edge cases
     - Test encode_status with all false flags and Auto level returns 0
     - Test encode_status with spec=true and Must returns 193
     - Test decode_status(193) returns expected values
@@ -38,15 +38,15 @@ This plan implements bitmask encoding for the json-v2 report format, replacing t
     - Use bitwise OR for flags (bits 0-5), max for level (bits 6-7)
     - _Requirements: 5.1, 5.2_
 
-  - [ ]* 2.2 Write property test for merge correctness
+  - [ ] 2.2 Write property test for merge correctness
     - **Property 3: Merge Correctness**
     - **Validates: Requirements 5.1, 5.2**
 
-  - [ ]* 2.3 Write property test for merge associativity
+  - [ ] 2.3 Write property test for merge associativity
     - **Property 4: Merge Associativity**
     - **Validates: Requirements 5.3**
 
-  - [ ]* 2.4 Write property test for merge commutativity
+  - [ ] 2.4 Write property test for merge commutativity
     - **Property 5: Merge Commutativity**
     - **Validates: Requirements 5.4**
 
@@ -55,7 +55,7 @@ This plan implements bitmask encoding for the json-v2 report format, replacing t
     - List only flags that are set, include level if non-Auto
     - _Requirements: 10.1, 10.2, 10.3_
 
-  - [ ]* 2.6 Write property test for format_status completeness
+  - [ ] 2.6 Write property test for format_status completeness
     - **Property 6: Pretty Printer Completeness**
     - **Validates: Requirements 10.3**
 
