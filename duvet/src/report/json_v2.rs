@@ -26,7 +26,7 @@
 //!             { "type": "segmented", "content": [
 //!               {
 //!                 "annotation_ids": ["<stable_id>", ...],
-//!                 "status_id": "<index into refs>",
+//!                 "status": "<u8 bitmask>",
 //!                 "text": "<string>"
 //!               }
 //!             ]}
@@ -94,6 +94,199 @@ fn is_zero(v: &usize) -> bool {
     *v == 0
 }
 
+// ── StatusBitmask constants ──────────────────────────────────────────────────
+
+/// Bit position for the `spec` coverage flag.
+pub const BIT_SPEC: u8 = 0;
+/// Bit position for the `citation` coverage flag.
+pub const BIT_CITATION: u8 = 1;
+/// Bit position for the `implication` coverage flag.
+pub const BIT_IMPLICATION: u8 = 2;
+/// Bit position for the `test` coverage flag.
+pub const BIT_TEST: u8 = 3;
+/// Bit position for the `exception` coverage flag.
+pub const BIT_EXCEPTION: u8 = 4;
+/// Bit position for the `todo` coverage flag.
+pub const BIT_TODO: u8 = 5;
+
+/// Mask that isolates the annotation-level bits (bits 6-7).
+pub const LEVEL_MASK: u8 = 0b1100_0000;
+/// Number of bits to shift when encoding/decoding the annotation level.
+pub const LEVEL_SHIFT: u8 = 6;
+
+/// Encode coverage flags and an annotation level into a single `u8` bitmask.
+///
+/// # Bit layout
+///
+/// ```text
+/// Bit:    7   6   5   4   3   2   1   0
+///       +---+---+---+---+---+---+---+---+
+///       | level |todo|exc|tst|imp|cit|spc|
+///       +---+---+---+---+---+---+---+---+
+/// ```
+///
+/// Level encoding: Auto = 0, May = 1, Should = 2, Must = 3.
+#[allow(dead_code)]
+pub fn encode_status(
+    spec: bool,
+    citation: bool,
+    implication: bool,
+    test: bool,
+    exception: bool,
+    todo: bool,
+    level: AnnotationLevel,
+) -> u8 {
+    let level_bits = match level {
+        AnnotationLevel::Auto => 0u8,
+        AnnotationLevel::May => 1,
+        AnnotationLevel::Should => 2,
+        AnnotationLevel::Must => 3,
+    };
+
+    (u8::from(spec) << BIT_SPEC)
+        | (u8::from(citation) << BIT_CITATION)
+        | (u8::from(implication) << BIT_IMPLICATION)
+        | (u8::from(test) << BIT_TEST)
+        | (u8::from(exception) << BIT_EXCEPTION)
+        | (u8::from(todo) << BIT_TODO)
+        | (level_bits << LEVEL_SHIFT)
+}
+
+/// Decode a `u8` bitmask into individual coverage flags and annotation level.
+///
+/// This is the inverse of [`encode_status`]. Every `u8` value produced by
+/// `encode_status` will round-trip back to the original inputs.
+///
+/// # Returns
+///
+/// A tuple of `(spec, citation, implication, test, exception, todo, level)`.
+#[allow(dead_code)]
+pub fn decode_status(status: u8) -> (bool, bool, bool, bool, bool, bool, AnnotationLevel) {
+    let spec = (status >> BIT_SPEC) & 1 != 0;
+    let citation = (status >> BIT_CITATION) & 1 != 0;
+    let implication = (status >> BIT_IMPLICATION) & 1 != 0;
+    let test = (status >> BIT_TEST) & 1 != 0;
+    let exception = (status >> BIT_EXCEPTION) & 1 != 0;
+    let todo = (status >> BIT_TODO) & 1 != 0;
+
+    let level_bits = (status & LEVEL_MASK) >> LEVEL_SHIFT;
+    let level = match level_bits {
+        0 => AnnotationLevel::Auto,
+        1 => AnnotationLevel::May,
+        2 => AnnotationLevel::Should,
+        _ => AnnotationLevel::Must,
+    };
+
+    (spec, citation, implication, test, exception, todo, level)
+}
+
+/// Encode a single annotation type and level into a bitmask.
+///
+/// This is the primary encoding function used during segment building.
+/// It sets the single bit corresponding to `anno_type` and encodes `level`
+/// in bits 6-7.
+pub fn encode_annotation(anno_type: crate::annotation::AnnotationType, level: AnnotationLevel) -> u8 {
+    use crate::annotation::AnnotationType;
+
+    let bit = match anno_type {
+        AnnotationType::Spec => BIT_SPEC,
+        AnnotationType::Citation => BIT_CITATION,
+        AnnotationType::Implication => BIT_IMPLICATION,
+        AnnotationType::Test => BIT_TEST,
+        AnnotationType::Exception => BIT_EXCEPTION,
+        AnnotationType::Todo => BIT_TODO,
+    };
+
+    let level_bits = match level {
+        AnnotationLevel::Auto => 0u8,
+        AnnotationLevel::May => 1,
+        AnnotationLevel::Should => 2,
+        AnnotationLevel::Must => 3,
+    };
+
+    (1u8 << bit) | (level_bits << LEVEL_SHIFT)
+}
+
+/// Merge two status bitmasks.
+///
+/// Coverage flags (bits 0-5) are combined with bitwise OR.
+/// Level (bits 6-7) takes the maximum value.
+///
+/// # Properties
+/// - Associative: `merge(merge(a, b), c) == merge(a, merge(b, c))`
+/// - Commutative: `merge(a, b) == merge(b, a)`
+/// - Identity: `merge(a, 0) == a`
+pub fn merge_status(a: u8, b: u8) -> u8 {
+    let flags_a = a & !LEVEL_MASK;
+    let flags_b = b & !LEVEL_MASK;
+    let merged_flags = flags_a | flags_b;
+
+    let level_a = (a & LEVEL_MASK) >> LEVEL_SHIFT;
+    let level_b = (b & LEVEL_MASK) >> LEVEL_SHIFT;
+    let merged_level = level_a.max(level_b) << LEVEL_SHIFT;
+
+    merged_flags | merged_level
+}
+
+/// Format a status bitmask as a human-readable string.
+///
+/// Only lists flags that are set. Includes "level=X" if the level is not Auto.
+///
+/// # Examples
+///
+/// ```ignore
+/// assert_eq!(format_status(0), "");
+/// assert_eq!(format_status(193), "spec, level=Must");
+/// assert_eq!(format_status(201), "spec, test, level=Must");
+/// ```
+/// Format a status bitmask as a human-readable string.
+///
+/// Only lists flags that are set. Includes "level=X" if the level is not Auto.
+///
+/// # Examples
+///
+/// ```ignore
+/// assert_eq!(format_status(0), "");
+/// assert_eq!(format_status(193), "spec, level=Must");
+/// assert_eq!(format_status(201), "spec, test, level=Must");
+/// ```
+#[allow(dead_code)]
+pub fn format_status(status: u8) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+
+    let flags: [(u8, &str); 6] = [
+        (BIT_SPEC, "spec"),
+        (BIT_CITATION, "citation"),
+        (BIT_IMPLICATION, "implication"),
+        (BIT_TEST, "test"),
+        (BIT_EXCEPTION, "exception"),
+        (BIT_TODO, "todo"),
+    ];
+
+    for (bit, name) in &flags {
+        if status & (1 << bit) != 0 {
+            parts.push(name);
+        }
+    }
+
+    let level_bits = (status & LEVEL_MASK) >> LEVEL_SHIFT;
+    let level_str;
+    if level_bits != 0 {
+        let level_name = match level_bits {
+            1 => "May",
+            2 => "Should",
+            _ => "Must",
+        };
+        level_str = format!("level={level_name}");
+        parts.push(&level_str);
+    }
+
+    parts.join(", ")
+}
+
+
+
+
 /// The top-level v2 report structure.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(bolero::TypeGenerator))]
@@ -117,9 +310,6 @@ pub struct ReportV2 {
 
     /// Coverage statistics keyed by stable annotation ID
     pub coverage: BTreeMap<String, CoverageStatus>,
-
-    /// Reference status lookup table
-    pub refs: Vec<RefStatus>,
 }
 
 /// A specification document in v2 format.
@@ -172,12 +362,15 @@ pub enum LineV2 {
 /// A segment of a line with annotation coverage information.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(bolero::TypeGenerator))]
+#[serde(deny_unknown_fields)]
 pub struct LineSegmentV2 {
     /// Stable IDs of annotations covering this segment
     pub annotation_ids: Vec<String>,
 
-    /// Index into the refs table for status information
-    pub status_id: usize,
+    /// Status bitmask encoding coverage flags and level
+    /// Bits 0-5: spec, citation, implication, test, exception, todo
+    /// Bits 6-7: level (0=Auto, 1=May, 2=Should, 3=Must)
+    pub status: u8,
 
     /// The text content of this segment
     pub text: String,
@@ -304,98 +497,11 @@ pub struct CoverageStatus {
     pub related: Vec<String>,
 }
 
-/// Reference status flags for line segments.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
-#[cfg_attr(test, derive(bolero::TypeGenerator))]
-pub struct RefStatus {
-    /// Has SPEC annotation coverage
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub spec: bool,
-
-    /// Has citation coverage
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub citation: bool,
-
-    /// Has implication coverage
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub implication: bool,
-
-    /// Has test coverage
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub test: bool,
-
-    /// Has exception coverage
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub exception: bool,
-
-    /// Has TODO marker
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub todo: bool,
-
-    /// Maximum annotation level
-    #[serde(default, skip_serializing_if = "AnnotationLevel::is_auto")]
-    pub level: AnnotationLevel,
-}
-
 impl AnnotationLevel {
     /// Returns true if the level is Auto (default)
+    #[allow(dead_code)]
     pub fn is_auto(&self) -> bool {
         matches!(self, AnnotationLevel::Auto)
-    }
-}
-
-impl RefStatus {
-    /// Apply annotation type and level to this status
-    pub fn apply(&mut self, anno_type: crate::annotation::AnnotationType, level: AnnotationLevel) {
-        use crate::annotation::AnnotationType;
-        self.level = self.level.max(level);
-        match anno_type {
-            AnnotationType::Spec => self.spec = true,
-            AnnotationType::Citation => self.citation = true,
-            AnnotationType::Implication => self.implication = true,
-            AnnotationType::Test => self.test = true,
-            AnnotationType::Exception => self.exception = true,
-            AnnotationType::Todo => self.todo = true,
-        }
-    }
-}
-
-/// Builder for the refs table that tracks unique RefStatus combinations.
-///
-/// Each unique combination of coverage flags gets a unique index.
-/// Duplicate combinations return the existing index.
-#[derive(Debug, Default)]
-pub struct RefsTableBuilder {
-    /// Map from RefStatus to its index in the refs array
-    status_to_index: std::collections::HashMap<RefStatus, usize>,
-    /// The refs array being built
-    refs: Vec<RefStatus>,
-}
-
-impl RefsTableBuilder {
-    /// Create a new builder with an empty status at index 0
-    pub fn new() -> Self {
-        let mut builder = Self::default();
-        // Index 0 is always the empty status (no coverage)
-        builder.get_or_insert(RefStatus::default());
-        builder
-    }
-
-    /// Get the index for a status, inserting it if not present
-    pub fn get_or_insert(&mut self, status: RefStatus) -> usize {
-        if let Some(&index) = self.status_to_index.get(&status) {
-            index
-        } else {
-            let index = self.refs.len();
-            self.status_to_index.insert(status.clone(), index);
-            self.refs.push(status);
-            index
-        }
-    }
-
-    /// Build the final refs table
-    pub fn build(self) -> Vec<RefStatus> {
-        self.refs
     }
 }
 
@@ -426,7 +532,6 @@ pub struct SegmentRef {
 /// * `line_text` - The text content of the line
 /// * `line_offset` - The byte offset where this line starts in the specification
 /// * `refs` - References that overlap with this line
-/// * `refs_builder` - Builder for the refs table
 ///
 /// # Returns
 /// * `LineV2::Plain` if no references overlap the line
@@ -435,7 +540,6 @@ pub fn segment_line(
     line_text: &str,
     line_offset: usize,
     refs: &[SegmentRef],
-    refs_builder: &mut RefsTableBuilder,
 ) -> LineV2 {
     // If no references, return plain line
     if refs.is_empty() {
@@ -482,28 +586,27 @@ pub fn segment_line(
         let seg_end_abs = line_offset + seg_end;
 
         let mut covering_ids = Vec::new();
-        let mut ref_status = RefStatus::default();
+        let mut status: u8 = 0;
 
         for r in refs {
             // A reference covers this segment if the segment is fully within the reference range
             if r.start <= seg_start_abs && seg_end_abs <= r.end {
                 covering_ids.push(r.stable_id.clone());
-                ref_status.apply(r.anno_type, r.level);
+                status = merge_status(status, encode_annotation(r.anno_type, r.level));
             }
         }
 
-        let status_id = refs_builder.get_or_insert(ref_status);
         let text = line_text[seg_start..seg_end].to_string();
 
         segments.push(LineSegmentV2 {
             annotation_ids: covering_ids,
-            status_id,
+            status,
             text,
         });
     }
 
     // Refs were non-empty, so always return Segmented even if no ref fully covers the line.
-    // Segments with no covering annotations get status_id 0 (the default empty status).
+    // Segments with no covering annotations get status 0 (the default empty status).
     LineV2::Segmented(segments)
 }
 
@@ -559,11 +662,10 @@ impl ReportV2 {
         }
 
         // Step 3: Convert specifications with segmented lines
-        let mut refs_builder = RefsTableBuilder::new();
         let mut specifications_v2: BTreeMap<String, SpecificationV2> = BTreeMap::new();
 
         for (target, target_report) in report.targets.iter() {
-            let spec_v2 = build_specification_v2(target_report, &stable_id_map, &mut refs_builder);
+            let spec_v2 = build_specification_v2(target_report, &stable_id_map);
             specifications_v2.insert(target.path.to_string(), spec_v2);
         }
 
@@ -593,9 +695,6 @@ impl ReportV2 {
             }
         }
 
-        // Step 5: Build the final refs table
-        let refs = refs_builder.build();
-
         // Return the complete ReportV2 with version "2.0"
         ReportV2 {
             version: "2.0".to_string(),
@@ -604,7 +703,6 @@ impl ReportV2 {
             specifications: specifications_v2,
             annotations: annotations_v2,
             coverage,
-            refs,
         }
     }
 }
@@ -618,7 +716,6 @@ impl ReportV2 {
 fn build_specification_v2(
     target_report: &TargetReport,
     stable_id_map: &HashMap<usize, String>,
-    refs_builder: &mut RefsTableBuilder,
 ) -> SpecificationV2 {
     // Step 1: Index references by line number and collect per-section requirements.
     //
@@ -661,7 +758,7 @@ fn build_specification_v2(
     // For each line of spec text, we find all overlapping references and call
     // segment_line() to split the text at annotation boundaries. This produces
     // either a Plain line (no coverage) or a Segmented line where each segment
-    // carries the IDs of annotations covering it and a status_id into the refs table.
+    // carries the IDs of annotations covering it and a status bitmask.
     let mut sections_v2: Vec<SectionV2> = Vec::new();
 
     for section in target_report.specification.sorted_sections() {
@@ -692,7 +789,7 @@ fn build_specification_v2(
                         .unwrap_or_default();
 
                     let line_v2 =
-                        segment_line(&line_text, line_offset, &refs_for_line, refs_builder);
+                        segment_line(&line_text, line_offset, &refs_for_line);
                     lines_v2.push(line_v2);
                 }
             }
@@ -799,6 +896,33 @@ mod tests {
     use super::*;
     use bolero::check;
 
+    /// **Validates: Requirements 1.1, 1.2, 4.3, 4.4**
+    ///
+    /// For any combination of coverage flags and annotation level, encoding
+    /// the values into a bitmask and then decoding the bitmask returns the
+    /// original flag values and level.
+    #[test]
+    fn encode_decode_roundtrip() {
+        check!()
+            .with_type::<(bool, bool, bool, bool, bool, bool, AnnotationLevel)>()
+            .for_each(|(spec, citation, implication, test, exception, todo, level)| {
+                let encoded = encode_status(
+                    *spec,
+                    *citation,
+                    *implication,
+                    *test,
+                    *exception,
+                    *todo,
+                    *level,
+                );
+                let decoded = decode_status(encoded);
+                assert_eq!(
+                    decoded,
+                    (*spec, *citation, *implication, *test, *exception, *todo, *level)
+                );
+            });
+    }
+
     /// For any valid ReportV2 instance, serializing to JSON and deserializing
     /// back produces an equivalent ReportV2.
     #[test]
@@ -864,8 +988,7 @@ mod tests {
                 })
                 .collect();
 
-            let mut refs_builder = RefsTableBuilder::new();
-            let result = segment_line(&line_text, line_offset, &refs, &mut refs_builder);
+            let result = segment_line(&line_text, line_offset, &refs);
 
             // Property: concatenation of segments equals original line
             let concatenated: String = match &result {
@@ -934,8 +1057,7 @@ mod tests {
                 })
                 .collect();
 
-            let mut refs_builder = RefsTableBuilder::new();
-            let result = segment_line(&line_text, line_offset, &refs, &mut refs_builder);
+            let result = segment_line(&line_text, line_offset, &refs);
 
             // For segmented lines, verify each segment's annotation_ids
             if let LineV2::Segmented(segments) = result {
@@ -1009,5 +1131,132 @@ mod tests {
             "error message should include the actual version: {err_msg}",
         );
     }
+
+    // ========================================================================
+    // Encoding Edge Case Unit Tests
+    // ========================================================================
+
+    /// Requirement 1.4: all false flags + Auto level = 0
+    #[test]
+    fn encode_empty_status() {
+        assert_eq!(
+            encode_status(false, false, false, false, false, false, AnnotationLevel::Auto),
+            0
+        );
+    }
+
+    /// Requirement 4.3: spec=true, level=Must = 193 (0b11000001)
+    #[test]
+    fn encode_spec_must() {
+        assert_eq!(
+            encode_status(true, false, false, false, false, false, AnnotationLevel::Must),
+            193
+        );
+    }
+
+    /// Requirement 4.4: decoding 193 returns spec=true, all others false, level=Must
+    #[test]
+    fn decode_193() {
+        let (spec, citation, implication, test, exception, todo, level) = decode_status(193);
+        assert!(spec);
+        assert!(!citation);
+        assert!(!implication);
+        assert!(!test);
+        assert!(!exception);
+        assert!(!todo);
+        assert_eq!(level, AnnotationLevel::Must);
+    }
+
+    /// **Validates: Requirements 5.1, 5.2**
+    ///
+    /// For any two status bitmasks, the merged result has each coverage flag
+    /// set iff at least one input has that flag set (bitwise OR for bits 0-5),
+    /// and the level equals the maximum of the two input levels.
+    #[test]
+    fn merge_correctness() {
+        check!()
+            .with_type::<(u8, u8)>()
+            .for_each(|(a, b)| {
+                let merged = merge_status(*a, *b);
+                // Check flags (bits 0-5)
+                for bit in 0..6 {
+                    let mask = 1u8 << bit;
+                    let expected = (a & mask) | (b & mask);
+                    assert_eq!(merged & mask, expected);
+                }
+                // Check level (bits 6-7)
+                let level_a = (a >> 6) & 0b11;
+                let level_b = (b >> 6) & 0b11;
+                let level_merged = (merged >> 6) & 0b11;
+                assert_eq!(level_merged, level_a.max(level_b));
+            });
+    }
+
+    /// **Validates: Requirements 5.3**
+    ///
+    /// For any three status bitmasks a, b, and c, merging (a with b) then
+    /// with c equals merging a with (b merged with c).
+    #[test]
+    fn merge_associativity() {
+        check!()
+            .with_type::<(u8, u8, u8)>()
+            .for_each(|(a, b, c)| {
+                let left = merge_status(merge_status(*a, *b), *c);
+                let right = merge_status(*a, merge_status(*b, *c));
+                assert_eq!(left, right);
+            });
+    }
+
+    // Feature: refs-bitmask-encoding, Property 5: Merge Commutativity
+    // **Validates: Requirements 5.4**
+    #[test]
+    fn merge_commutativity() {
+        check!()
+            .with_type::<(u8, u8)>()
+            .for_each(|(a, b)| {
+                assert_eq!(merge_status(*a, *b), merge_status(*b, *a));
+            });
+    }
+
+    // Feature: refs-bitmask-encoding, Property 6: Pretty Printer Completeness
+    // **Validates: Requirements 10.3**
+    #[test]
+    fn format_status_completeness() {
+        check!()
+            .with_type::<u8>()
+            .for_each(|status| {
+                let output = format_status(*status);
+                let flags = [
+                    (0, "spec"),
+                    (1, "citation"),
+                    (2, "implication"),
+                    (3, "test"),
+                    (4, "exception"),
+                    (5, "todo"),
+                ];
+                for (bit, name) in flags {
+                    let is_set = (*status & (1 << bit)) != 0;
+                    assert_eq!(output.contains(name), is_set);
+                }
+            });
+    }
+
+    /// Requirement 9.3: refs field should be ignored during deserialization
+    #[test]
+    fn deserialize_ignores_refs() {
+        let json = r#"{"version":"2.0","specifications":{},"annotations":[],"coverage":{},"refs":[{"spec":true}]}"#;
+        let result: Result<ReportV2, _> = serde_json::from_str(json);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn deserialize_rejects_status_id() {
+        // Requirement 9.4: status_id should cause error
+        let json = r#"{"annotation_ids":[],"status_id":1,"text":"test"}"#;
+        let result: Result<LineSegmentV2, _> = serde_json::from_str(json);
+        assert!(result.is_err());
+    }
+
+
 
 }
