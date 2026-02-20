@@ -64,18 +64,7 @@
 //!       "todo": "<usize, omitted if 0>",
 //!       "related": ["<stable_id>", ...]
 //!     }
-//!   },
-//!   "refs": [
-//!     {
-//!       "spec": "<bool, omitted if false>",
-//!       "citation": "<bool, omitted if false>",
-//!       "implication": "<bool, omitted if false>",
-//!       "test": "<bool, omitted if false>",
-//!       "exception": "<bool, omitted if false>",
-//!       "todo": "<bool, omitted if false>",
-//!       "level": "AUTO | MAY | SHOULD | MUST  (omitted if AUTO)"
-//!     }
-//!   ]
+//!   }
 //! }
 //! ```
 
@@ -96,23 +85,14 @@ fn is_zero(v: &usize) -> bool {
 
 // ── StatusBitmask constants ──────────────────────────────────────────────────
 
-/// Bit position for the `spec` coverage flag.
-pub const BIT_SPEC: u8 = 0;
-/// Bit position for the `citation` coverage flag.
-pub const BIT_CITATION: u8 = 1;
-/// Bit position for the `implication` coverage flag.
-pub const BIT_IMPLICATION: u8 = 2;
-/// Bit position for the `test` coverage flag.
-pub const BIT_TEST: u8 = 3;
-/// Bit position for the `exception` coverage flag.
-pub const BIT_EXCEPTION: u8 = 4;
-/// Bit position for the `todo` coverage flag.
-pub const BIT_TODO: u8 = 5;
-
-/// Mask that isolates the annotation-level bits (bits 6-7).
-pub const LEVEL_MASK: u8 = 0b1100_0000;
-/// Number of bits to shift when encoding/decoding the annotation level.
-pub const LEVEL_SHIFT: u8 = 6;
+const BIT_SPEC: u8 = 0;
+const BIT_CITATION: u8 = 1;
+const BIT_IMPLICATION: u8 = 2;
+const BIT_TEST: u8 = 3;
+const BIT_EXCEPTION: u8 = 4;
+const BIT_TODO: u8 = 5;
+const LEVEL_MASK: u8 = 0b1100_0000;
+const LEVEL_SHIFT: u8 = 6;
 
 /// Encode coverage flags and an annotation level into a single `u8` bitmask.
 ///
@@ -126,7 +106,7 @@ pub const LEVEL_SHIFT: u8 = 6;
 /// ```
 ///
 /// Level encoding: Auto = 0, May = 1, Should = 2, Must = 3.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn encode_status(
     spec: bool,
     citation: bool,
@@ -136,20 +116,13 @@ pub fn encode_status(
     todo: bool,
     level: AnnotationLevel,
 ) -> u8 {
-    let level_bits = match level {
-        AnnotationLevel::Auto => 0u8,
-        AnnotationLevel::May => 1,
-        AnnotationLevel::Should => 2,
-        AnnotationLevel::Must => 3,
-    };
-
     (u8::from(spec) << BIT_SPEC)
         | (u8::from(citation) << BIT_CITATION)
         | (u8::from(implication) << BIT_IMPLICATION)
         | (u8::from(test) << BIT_TEST)
         | (u8::from(exception) << BIT_EXCEPTION)
         | (u8::from(todo) << BIT_TODO)
-        | (level_bits << LEVEL_SHIFT)
+        | (level.to_bits() << LEVEL_SHIFT)
 }
 
 /// Decode a `u8` bitmask into individual coverage flags and annotation level.
@@ -160,7 +133,7 @@ pub fn encode_status(
 /// # Returns
 ///
 /// A tuple of `(spec, citation, implication, test, exception, todo, level)`.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn decode_status(status: u8) -> (bool, bool, bool, bool, bool, bool, AnnotationLevel) {
     let spec = (status >> BIT_SPEC) & 1 != 0;
     let citation = (status >> BIT_CITATION) & 1 != 0;
@@ -168,15 +141,7 @@ pub fn decode_status(status: u8) -> (bool, bool, bool, bool, bool, bool, Annotat
     let test = (status >> BIT_TEST) & 1 != 0;
     let exception = (status >> BIT_EXCEPTION) & 1 != 0;
     let todo = (status >> BIT_TODO) & 1 != 0;
-
-    let level_bits = (status & LEVEL_MASK) >> LEVEL_SHIFT;
-    let level = match level_bits {
-        0 => AnnotationLevel::Auto,
-        1 => AnnotationLevel::May,
-        2 => AnnotationLevel::Should,
-        _ => AnnotationLevel::Must,
-    };
-
+    let level = AnnotationLevel::from_bits((status & LEVEL_MASK) >> LEVEL_SHIFT);
     (spec, citation, implication, test, exception, todo, level)
 }
 
@@ -197,14 +162,7 @@ pub fn encode_annotation(anno_type: crate::annotation::AnnotationType, level: An
         AnnotationType::Todo => BIT_TODO,
     };
 
-    let level_bits = match level {
-        AnnotationLevel::Auto => 0u8,
-        AnnotationLevel::May => 1,
-        AnnotationLevel::Should => 2,
-        AnnotationLevel::Must => 3,
-    };
-
-    (1u8 << bit) | (level_bits << LEVEL_SHIFT)
+    (1u8 << bit) | (level.to_bits() << LEVEL_SHIFT)
 }
 
 /// Merge two status bitmasks.
@@ -217,15 +175,9 @@ pub fn encode_annotation(anno_type: crate::annotation::AnnotationType, level: An
 /// - Commutative: `merge(a, b) == merge(b, a)`
 /// - Identity: `merge(a, 0) == a`
 pub fn merge_status(a: u8, b: u8) -> u8 {
-    let flags_a = a & !LEVEL_MASK;
-    let flags_b = b & !LEVEL_MASK;
-    let merged_flags = flags_a | flags_b;
-
-    let level_a = (a & LEVEL_MASK) >> LEVEL_SHIFT;
-    let level_b = (b & LEVEL_MASK) >> LEVEL_SHIFT;
-    let merged_level = level_a.max(level_b) << LEVEL_SHIFT;
-
-    merged_flags | merged_level
+    let flags = (a | b) & !LEVEL_MASK;
+    let level = (a & LEVEL_MASK).max(b & LEVEL_MASK);
+    flags | level
 }
 
 /// Format a status bitmask as a human-readable string.
@@ -239,18 +191,7 @@ pub fn merge_status(a: u8, b: u8) -> u8 {
 /// assert_eq!(format_status(193), "spec, level=Must");
 /// assert_eq!(format_status(201), "spec, test, level=Must");
 /// ```
-/// Format a status bitmask as a human-readable string.
-///
-/// Only lists flags that are set. Includes "level=X" if the level is not Auto.
-///
-/// # Examples
-///
-/// ```ignore
-/// assert_eq!(format_status(0), "");
-/// assert_eq!(format_status(193), "spec, level=Must");
-/// assert_eq!(format_status(201), "spec, test, level=Must");
-/// ```
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn format_status(status: u8) -> String {
     let mut parts: Vec<&str> = Vec::new();
 
@@ -272,24 +213,17 @@ pub fn format_status(status: u8) -> String {
     let level_bits = (status & LEVEL_MASK) >> LEVEL_SHIFT;
     let level_str;
     if level_bits != 0 {
-        let level_name = match level_bits {
-            1 => "May",
-            2 => "Should",
-            _ => "Must",
-        };
-        level_str = format!("level={level_name}");
+        level_str = format!("level={}", AnnotationLevel::from_bits(level_bits));
         parts.push(&level_str);
     }
 
     parts.join(", ")
 }
 
-
-
-
 /// The top-level v2 report structure.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(bolero::TypeGenerator))]
+#[serde(deny_unknown_fields)]
 pub struct ReportV2 {
     /// Format version, always "2.0"
     pub version: String,
@@ -498,10 +432,23 @@ pub struct CoverageStatus {
 }
 
 impl AnnotationLevel {
-    /// Returns true if the level is Auto (default)
-    #[allow(dead_code)]
-    pub fn is_auto(&self) -> bool {
-        matches!(self, AnnotationLevel::Auto)
+    fn to_bits(self) -> u8 {
+        match self {
+            Self::Auto => 0,
+            Self::May => 1,
+            Self::Should => 2,
+            Self::Must => 3,
+        }
+    }
+
+    #[cfg(test)]
+    fn from_bits(bits: u8) -> Self {
+        match bits {
+            0 => Self::Auto,
+            1 => Self::May,
+            2 => Self::Should,
+            _ => Self::Must,
+        }
     }
 }
 
@@ -896,8 +843,6 @@ mod tests {
     use super::*;
     use bolero::check;
 
-    /// **Validates: Requirements 1.1, 1.2, 4.3, 4.4**
-    ///
     /// For any combination of coverage flags and annotation level, encoding
     /// the values into a bitmask and then decoding the bitmask returns the
     /// original flag values and level.
@@ -1114,8 +1059,7 @@ mod tests {
             "version": "1.0",
             "specifications": {},
             "annotations": [],
-            "coverage": {},
-            "refs": []
+            "coverage": {}
         }"#;
         let result = read_report_v2_from_reader(wrong_version_json.as_bytes());
 
@@ -1136,7 +1080,6 @@ mod tests {
     // Encoding Edge Case Unit Tests
     // ========================================================================
 
-    /// Requirement 1.4: all false flags + Auto level = 0
     #[test]
     fn encode_empty_status() {
         assert_eq!(
@@ -1145,7 +1088,6 @@ mod tests {
         );
     }
 
-    /// Requirement 4.3: spec=true, level=Must = 193 (0b11000001)
     #[test]
     fn encode_spec_must() {
         assert_eq!(
@@ -1154,7 +1096,6 @@ mod tests {
         );
     }
 
-    /// Requirement 4.4: decoding 193 returns spec=true, all others false, level=Must
     #[test]
     fn decode_193() {
         let (spec, citation, implication, test, exception, todo, level) = decode_status(193);
@@ -1167,8 +1108,6 @@ mod tests {
         assert_eq!(level, AnnotationLevel::Must);
     }
 
-    /// **Validates: Requirements 5.1, 5.2**
-    ///
     /// For any two status bitmasks, the merged result has each coverage flag
     /// set iff at least one input has that flag set (bitwise OR for bits 0-5),
     /// and the level equals the maximum of the two input levels.
@@ -1192,8 +1131,6 @@ mod tests {
             });
     }
 
-    /// **Validates: Requirements 5.3**
-    ///
     /// For any three status bitmasks a, b, and c, merging (a with b) then
     /// with c equals merging a with (b merged with c).
     #[test]
@@ -1207,8 +1144,6 @@ mod tests {
             });
     }
 
-    // Feature: refs-bitmask-encoding, Property 5: Merge Commutativity
-    // **Validates: Requirements 5.4**
     #[test]
     fn merge_commutativity() {
         check!()
@@ -1218,8 +1153,6 @@ mod tests {
             });
     }
 
-    // Feature: refs-bitmask-encoding, Property 6: Pretty Printer Completeness
-    // **Validates: Requirements 10.3**
     #[test]
     fn format_status_completeness() {
         check!()
@@ -1241,22 +1174,10 @@ mod tests {
             });
     }
 
-    /// Requirement 9.3: refs field should be ignored during deserialization
-    #[test]
-    fn deserialize_ignores_refs() {
-        let json = r#"{"version":"2.0","specifications":{},"annotations":[],"coverage":{},"refs":[{"spec":true}]}"#;
-        let result: Result<ReportV2, _> = serde_json::from_str(json);
-        assert!(result.is_ok());
-    }
-
     #[test]
     fn deserialize_rejects_status_id() {
-        // Requirement 9.4: status_id should cause error
         let json = r#"{"annotation_ids":[],"status_id":1,"text":"test"}"#;
         let result: Result<LineSegmentV2, _> = serde_json::from_str(json);
         assert!(result.is_err());
     }
-
-
-
 }
