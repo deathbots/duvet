@@ -27,8 +27,8 @@ A new `json_v2` report module implements a serde-based format that can be both s
 | Version field | None | `"version": "2.0"` |
 | Coverage key | `"statuses"` keyed by integer | `"coverage"` keyed by stable ID |
 | Related annotations | Integer IDs | Stable string IDs |
-| Refs table | Fixed 256-entry table (all combinations) | Only entries actually used |
-| Line segments | Compact arrays `[[ids], status_id, text]` | Named objects `{ annotation_ids, status_id, text }` |
+| Line status | Fixed 256-entry refs table, segments reference by index | Direct `u8` bitmask per segment (bits 0–5: coverage flags, bits 6–7: level) |
+| Line segments | Compact arrays `[[ids], status_id, text]` | Named objects `{ annotation_ids, status, text }` |
 
 #### v2 Top-Level Schema
 
@@ -39,15 +39,14 @@ A new `json_v2` report module implements a serde-based format that can be both s
   "issue_link": "...",
   "specifications": { "<spec_path>": { "title", "format", "sections": [...] } },
   "annotations": [{ "id", "source", "blob_link", "target_path", "quote", "type", ... }],
-  "coverage": { "<stable_id>": { "spec", "incomplete", "citation", "test", ..., "related": [...] } },
-  "refs": [{ "spec", "citation", "test", ... }]
+  "coverage": { "<stable_id>": { "spec", "incomplete", "citation", "test", ..., "related": [...] } }
 }
 ```
 
 Key structural decisions:
 - Annotations carry their `quote` text, making reports self-contained for merge.
 - `coverage` uses stable string IDs so entries from different packages can be unioned.
-- The `refs` table is built on-demand (only observed status combinations), rather than pre-generating all 256 possibilities.
+- Line segment status is a `u8` bitmask encoding coverage flags and annotation level directly, eliminating the need for a separate refs lookup table.
 - Spec lines are pre-segmented with coverage baked in — the same segmentation logic as v1, but using named fields and stable IDs.
 
 ### Supporting Changes
@@ -55,6 +54,7 @@ Key structural decisions:
 - `serde_json` added as a dependency.
 - `AnnotationLevel` derives `Deserialize`.
 - `TargetReport` fields and `status` module made `pub` for access from `json_v2`.
+- `ReportV2` and `LineSegmentV2` use `#[serde(deny_unknown_fields)]` for strict deserialization.
 - Integration tests added for all existing test configurations, with snapshot files tracked via Git LFS.
 
 ## What Didn't Change
